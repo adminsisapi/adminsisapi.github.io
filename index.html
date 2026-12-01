@@ -1723,8 +1723,8 @@
             fallbackLocalFn();
           }
         } catch (err) {
-          errorMsg = err.message || "Gagal terhubung ke server Google Sheet";
-          console.error("Koneksi ke Sheet gagal, menyimpan secara lokal:", err);
+          errorMsg = err.message || "Gagal terhubung ke server";
+          console.error("Koneksi gagal, menyimpan secara lokal:", err);
           fallbackLocalFn();
         }
       } else {
@@ -2513,7 +2513,7 @@
         btn.disabled = true;
         btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyimpan...</span>`;
       }
-      showCenterLoading("Menyimpan Data Mutasi ke Sheet...");
+      showCenterLoading("Menyimpan Data Mutasi...");
 
       await eksekusiPerubahanData({
         action: "CATAT_TRANSAKSI",
@@ -2576,7 +2576,7 @@
       const barang = masterStok.find(b => b.kode === kodeBarang);
       if (!barang) return;
 
-      showCenterLoading("Menyimpan Opname ke Sheet...");
+      showCenterLoading("Menyimpan Opname...");
       await eksekusiPerubahanData({
         action: "CATAT_TRANSAKSI",
         waktuLive: liveTimeString,
@@ -2614,7 +2614,7 @@
 
       hideCenterLoading();
       document.getElementById('manualAlasan').value = '';
-      showToast("Stok Fisik Berhasil Disesuaikan di Sheet!");
+      showToast("Stok Fisik Berhasil Disesuaikan!");
     }
 
     async function submitBarangBaru(e) {
@@ -2630,7 +2630,7 @@
         return;
       }
 
-      showCenterLoading("Menambah Barang ke Sheet...");
+      showCenterLoading("Menambah Barang...");
       await eksekusiPerubahanData({
         action: "TAMBAH_BARANG_BARU",
         kode,
@@ -2831,7 +2831,7 @@
         return;
       }
 
-      showCenterLoading("Menyimpan Perubahan SJ ke Sheet...");
+      showCenterLoading("Menyimpan Perubahan...");
 
       const applyLocalEdit = () => {
         if (oldBarang) {
@@ -2888,7 +2888,7 @@
       closeModal('modalEditSJ');
 
       if (res.synced) {
-        showToast(`Surat Jalan ${newSJ} tersimpan permanen ke Google Sheet!`);
+        showToast(`Surat Jalan ${newSJ} tersimpan`);
       } else {
         alert(`Peringatan: Edit hanya tersimpan lokal dan akan kembali seperti semula jika di-refresh.\n\nPenyebab: ${res.errorMsg}\nPastikan Google Apps Script sudah mendukung action "EDIT_TRANSAKSI" dan sudah di-Deploy versi baru.`);
       }
@@ -2946,7 +2946,7 @@
 
       hideCenterLoading();
       if (res.synced) {
-        showToast(`SJ ${noSJ} dihapus permanen dari Sheet! ${ketRevert}`);
+        showToast(`SJ ${noSJ} dihapus! ${ketRevert}`);
       } else {
         alert(`Peringatan: Hapus SJ hanya tersimpan lokal dan akan kembali saat di-refresh.\n\nPenyebab: ${res.errorMsg}\nPastikan Google Apps Script sudah mendukung action "HAPUS_TRANSAKSI" dan sudah di-Deploy versi baru.`);
       }
