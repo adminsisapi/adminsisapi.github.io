@@ -896,6 +896,7 @@
     </section>
 
   </main>
+
   <div id="modalPilihLaporan" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
       <div class="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between">
@@ -1294,6 +1295,12 @@
     </div>
   </div>
 
+  <div id="floatingSJContainer" class="fixed bottom-5 left-5 z-40 hidden">
+    <a href="https://adminsisapi.github.io/cetak" target="_blank" rel="noopener noreferrer" class="w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-2xl flex items-center justify-center text-lg transition transform hover:scale-105 border-2 border-white/20" title="Cetak Surat Jalan">
+      <i class="fa-solid fa-file-invoice"></i>
+    </a>
+  </div>
+
   <div id="floatingCalcContainer" class="fixed bottom-5 right-5 z-40 hidden">
     <button type="button" onclick="toggleCalc()" class="w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl flex items-center justify-center text-lg transition transform hover:scale-105 border-2 border-white/20" title="Kalkulator Gudang">
       <i class="fa-solid fa-calculator"></i>
@@ -1640,13 +1647,16 @@
 
     function checkAuthSession() {
       const calcEl = document.getElementById('floatingCalcContainer');
+      const sjEl = document.getElementById('floatingSJContainer');
       if (!currentSession) {
         document.getElementById('loginScreen').classList.remove('hidden');
         if (calcEl) calcEl.classList.add('hidden');
+        if (sjEl) sjEl.classList.add('hidden');
         return;
       }
       document.getElementById('loginScreen').classList.add('hidden');
       if (calcEl) calcEl.classList.remove('hidden');
+      if (sjEl) sjEl.classList.remove('hidden');
 
       const isViewer = currentSession.role === 'VIEWER';
       const roleBadge = document.getElementById('roleBadge');
@@ -1690,6 +1700,9 @@
     }
 
     async function eksekusiPerubahanData(payload, fallbackLocalFn) {
+      let synced = false;
+      let errorMsg = "";
+
       if (SCRIPT_URL) {
         try {
           const res = await fetch(SCRIPT_URL, {
@@ -1699,15 +1712,18 @@
           });
           const data = await res.json();
           if (data && data.status === 'success') {
+            synced = true;
             if (Array.isArray(data.stok) && data.stok.length > 0) masterStok = data.stok;
             if (Array.isArray(data.logs)) logTransaksi = data.logs;
             if (Array.isArray(data.absensi)) logAbsensi = data.absensi;
             if (Array.isArray(data.produk) && data.produk.length > 0) listProduk = data.produk;
             if (Array.isArray(data.invoices)) listInvoice = data.invoices;
           } else {
+            errorMsg = (data && data.message) ? data.message : "Action belum didukung di Google Apps Script";
             fallbackLocalFn();
           }
         } catch (err) {
+          errorMsg = err.message || "Gagal terhubung ke server Google Sheet";
           console.error("Koneksi ke Sheet gagal, menyimpan secara lokal:", err);
           fallbackLocalFn();
         }
@@ -1721,6 +1737,7 @@
       localStorage.setItem('FEEDMILL_PRODUK', JSON.stringify(listProduk));
       localStorage.setItem('FEEDMILL_INVOICES', JSON.stringify(listInvoice));
       renderSemuaUI();
+      return { synced, errorMsg };
     }
 
     async function submitAbsensiShift(e) {
@@ -2790,6 +2807,9 @@
       const newJumlah = Math.abs(Number(document.getElementById('editJumlah').value));
       const newKet = document.getElementById('editKeterangan').value.trim();
 
+      const oldSJ = getNoSJ(oldLog);
+      const oldTanggal = normalizeDateStr(oldLog.tanggal);
+      const oldTimestamp = getWaktu(oldLog);
       const oldKode = oldLog.kodeBarang || oldLog.kode;
       const oldJumlah = Math.abs(Number(oldLog.jumlah || 0));
       const oldJenis = oldLog.jenis;
@@ -2811,7 +2831,7 @@
         return;
       }
 
-      showCenterLoading("Menyimpan Perubahan SJ...");
+      showCenterLoading("Menyimpan Perubahan SJ ke Sheet...");
 
       const applyLocalEdit = () => {
         if (oldBarang) {
@@ -2841,17 +2861,24 @@
         if (newKode !== oldKode) rekalkulasiRiwayatBarang(newKode);
       };
 
-      await eksekusiPerubahanData({
+      const res = await eksekusiPerubahanData({
         action: "EDIT_TRANSAKSI",
-        id: oldLog.id || refId,
-        oldSuratJalan: getNoSJ(oldLog),
+        id: oldLog.id || "",
+        oldSuratJalan: oldSJ,
+        oldTanggal: oldTanggal,
+        oldTimestamp: oldTimestamp,
+        oldJenis: oldJenis,
+        oldKodeBarang: oldKode,
+        oldJumlah: oldJumlah,
         tanggal: newTanggal,
         suratJalan: newSJ,
         jenis: newJenis,
         armada: newArmada,
         nopol: newNopol,
         sopir: newSopir,
-        kodeBarang: newKode,
+        kodeBarang: newBarang.kode,
+        namaBarang: newBarang.nama,
+        satuan: newBarang.satuan,
         jumlah: newJumlah,
         keterangan: newKet,
         admin: activeShift ? activeShift.namaAdmin : "ADMIN"
@@ -2859,7 +2886,12 @@
 
       hideCenterLoading();
       closeModal('modalEditSJ');
-      showToast(`Surat Jalan ${newSJ} berhasil diperbarui & stok disesuaikan!`);
+
+      if (res.synced) {
+        showToast(`Surat Jalan ${newSJ} tersimpan permanen ke Google Sheet!`);
+      } else {
+        alert(`Peringatan: Edit hanya tersimpan lokal dan akan kembali seperti semula jika di-refresh.\n\nPenyebab: ${res.errorMsg}\nPastikan Google Apps Script sudah mendukung action "EDIT_TRANSAKSI" dan sudah di-Deploy versi baru.`);
+      }
     }
 
     async function hapusTransaksiSJ(idOrIndex) {
@@ -2901,17 +2933,23 @@
         rekalkulasiRiwayatBarang(kodeBrg);
       };
 
-      await eksekusiPerubahanData({
+      const res = await eksekusiPerubahanData({
         action: "HAPUS_TRANSAKSI",
         id: l.id || '',
         suratJalan: noSJ,
+        tanggal: normalizeDateStr(l.tanggal),
+        timestamp: getWaktu(l),
         jenis: l.jenis,
         kodeBarang: kodeBrg,
         jumlah: jml
       }, applyLocalDelete);
 
       hideCenterLoading();
-      showToast(`SJ ${noSJ} dihapus! ${ketRevert}`);
+      if (res.synced) {
+        showToast(`SJ ${noSJ} dihapus permanen dari Sheet! ${ketRevert}`);
+      } else {
+        alert(`Peringatan: Hapus SJ hanya tersimpan lokal dan akan kembali saat di-refresh.\n\nPenyebab: ${res.errorMsg}\nPastikan Google Apps Script sudah mendukung action "HAPUS_TRANSAKSI" dan sudah di-Deploy versi baru.`);
+      }
     }
 
     function syncFilterDariModal() {
@@ -3912,7 +3950,7 @@
       }
     }
 
-        function renderBarcodeKeDokumen(kode) {
+    function renderBarcodeKeDokumen(kode) {
       setTimeout(() => {
         const el = document.getElementById('barcodeCetakTarget');
         if (el && typeof JsBarcode !== 'undefined') {
